@@ -5,30 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Purse Maison</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" referrerpolicy="no-referrer" />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css" />
-<script>
-
-  (function loadChartJs(urls, i) {
-    if (i >= urls.length) {
-      console.error('Chart.js failed to load from all CDN sources. Charts will not render.');
-      window.__chartJsFailed = true;
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = urls[i];
-    script.onload = () => {
-      window.__chartJsReady = true;
-      window.dispatchEvent(new Event('chartjs-ready'));
-    };
-    script.onerror = () => loadChartJs(urls, i + 1);
-    document.head.appendChild(script);
-  })([
-    'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js',
-    'https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js',
-  ], 0);
-</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js" integrity="sha384-XcdcwHqIPULERb2yDEM4R0XaQKU3YnDsrTmjACBZyfdVVqjh6xQ4/DCMd7XLcA6Y" crossorigin="anonymous"></script>
 </head>
 <body>
 
@@ -123,7 +103,7 @@
 <div id="modal-root"></div>
 <div id="toast-stack"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="PASTE_SUPABASE_HASH" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="js/config.js"></script>
 <script src="js/supabase.js"></script>
 <script src="js/data.js"></script>
