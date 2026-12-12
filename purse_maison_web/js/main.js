@@ -159,6 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const targetRoute = Session.defaultRoute();
     Router.navigate(targetRoute);
     TicketBell.start();
+    WishlistAlerts.start();
     showToast(`Welcome back, ${Session.currentUser.fullName || Session.currentUser.username}!`);
     LoginAlerts.show();
   }

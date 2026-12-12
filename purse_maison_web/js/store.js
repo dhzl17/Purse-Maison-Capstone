@@ -204,7 +204,7 @@ const DataStore = {
     const [inq, work, profiles, activity] = await Promise.all([
       // Newest 1,000 inquiries for the Client Assignment table; `count` is the true total
       sbClient.from('inquiries')
-        .select('id, client_name, client_phone, client_email, client_role, is_vip, inquiry_channel, inquiry_status, transaction_result, assigned_associate_id, assigned_at, created_at', { count: 'exact' })
+        .select('id, client_name, client_phone, client_email, client_role, is_vip, inquiry_channel, inquiry_status, transaction_result, assigned_associate_id, assigned_at, created_at, customer_id', { count: 'exact' })
         .order('created_at', { ascending: false })
         .limit(1000),
       sbClient.from('associate_workload')
@@ -226,7 +226,8 @@ const DataStore = {
     const names = new Map();
     if (!profiles.error) for (const p of profiles.data) names.set(p.id, p.full_name || '(unnamed)');
     if (!work.error) for (const w of work.data) names.set(w.associate_id, w.full_name || names.get(w.associate_id) || '(unnamed)');
-
+    DB.staffNames = names;
+    
     // Oldest inquiry is No. 1 (rows arrive newest first); the page sorts them as needed.
     DB.clientInquiries = inq.data.map((r, idx) => ({
       id: r.id,
@@ -246,6 +247,7 @@ const DataStore = {
       assignedName: r.assigned_associate_id ? (names.get(r.assigned_associate_id) || '(unknown)') : '',
       assignedAt: r.assigned_at,
       createdAt: r.created_at,
+      customerId: r.customer_id || null,
     }));
 
     DB.salesAssociates = work.error ? [] : work.data.map((w) => {
@@ -267,6 +269,48 @@ const DataStore = {
       description: a.description,
       timestamp: this.formatDateTime(a.created_at),
     }));
+
+    await this.loadCustomers();
+  },
+
+  /** CRM customer list (Module 31). Only Super Admin, Manager and Sales Associate can read it (RLS). */
+  async loadCustomers() {
+    if (typeof ClientsPage !== 'undefined' && !ClientsPage.isCrmUser()) { DB.customers = []; return; }
+    const { data, error } = await this.fetchPaged(() => sbClient.from('customer_summary').select('*').order('created_at', { ascending: false }).order('id'));
+    if (error) { DB.customers = []; throw error; }
+    DB.customers = data.map((r) => this.mapCustomer(r));
+  },
+
+  mapCustomer(r) {
+    return {
+      id: r.id,
+      code: r.customer_code,
+      name: r.full_name,
+      phone: r.phone || '',
+      email: r.email || '',
+      birthday: r.birthday || null,
+      address: r.address || '',
+      socialPlatform: r.social_platform || '',
+      socialHandle: r.social_handle || '',
+      chatLink: r.chat_link || '',
+      whatsapp: r.whatsapp_number || '',
+      type: r.customer_type,
+      vipOverride: r.vip_tier_override || '',
+      assignedId: r.assigned_associate_id || null,
+      consignorId: r.consignor_id || null,
+      source: r.source_channel || '',
+      createdAt: r.created_at,
+      lifetimeSpend: Number(r.lifetime_spend) || 0,
+      orders: r.total_orders || 0,
+      consignments: r.total_consignments || 0,
+      openWishlist: r.open_wishlist || 0,
+      newMatches: r.new_matches || 0,
+      openTasks: r.open_tasks || 0,
+      lastContact: r.last_contact || null,
+      vipTier: r.vip_tier || 'Regular',
+      healthScore: r.health_score || 0,
+      healthLabel: r.health_label || 'At risk',
+    };
   },
 
   /** Monthly inquiry outcomes from the customer_interaction_monthly view (Module 25). */

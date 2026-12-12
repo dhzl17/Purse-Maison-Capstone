@@ -2351,3 +2351,24 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
 .pm-progress-note { font-size: 12px; color: #475569; }
 .pm-progress-note.failed { color: var(--danger-red); }
 @media (max-width: 700px) { .pm-name { display: none; } }
+
+.crm-table { min-width: 1000px; }
+.crm-table th, .crm-table td { vertical-align: middle; }
+.crm-row { cursor: pointer; transition: background .12s; }
+.crm-row:hover, .crm-row:focus { background: rgba(50, 71, 197, .06); outline: none; }
+.crm-row:hover .crm-name { color: var(--chart-blue-med); text-decoration: underline; }
+.crm-name-link { font-weight: 700; color: var(--card-navy-dark); }
+.crm-detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 18px; }
+.crm-wish { border: 1px solid var(--border-light); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: var(--panel-bg); }
+.crm-match-list { margin-top: 10px; border-top: 1px dashed var(--border-light); padding-top: 8px; }
+.crm-match { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; font-size: 12.5px; }
+.crm-match + .crm-match { border-top: 1px solid var(--border-light); }
+.crm-note-cat { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--chart-blue-med); }
+.crm-bday { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--chip-bg); font-size: 13px; }
+.crm-bday.soon { background: rgba(201, 162, 74, .18); border: 1px solid var(--gold); }
+.crm-inquiry-wish { border: 1px solid var(--border-light); border-radius: 10px; padding: 10px 12px 4px; margin-bottom: 16px; }
+.crm-inquiry-wish legend { font-size: 12.5px; font-weight: 600; padding: 0 6px; }
+.crm-task.done { opacity: .75; }
+@media (max-width: 600px) {
+  .crm-detail-grid { grid-template-columns: 1fr 1fr; }
+}

@@ -24,7 +24,7 @@ const NAV_ITEMS = [
     ]
   },
   { label: 'Inventory Management', route: 'inventory' },
-  { label: 'Client Assignment', route: 'clients' },
+  { label: 'CRM', route: 'clients' },
   { label: 'Sales Forecasting', route: 'forecasting' },
   { label: 'Settings', route: 'settings' },
 ];
@@ -106,6 +106,7 @@ const Router = {
 
     nav.querySelectorAll('[data-route]').forEach((btn) => {
       btn.addEventListener('click', () => {
+      if (btn.dataset.route === 'clients' && typeof ClientsPage !== 'undefined') { ClientsPage.profileId = null; ClientsPage.profile = null; }
         this.navigate(btn.dataset.route);
         closeMobileSidebar();
       });

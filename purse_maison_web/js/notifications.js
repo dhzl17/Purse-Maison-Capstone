@@ -18,6 +18,7 @@ const TicketBell = {
   timer: null,
   loading: false,
   bound: false,
+  wishlist: [],
 
   enabled() {
     return !!Session.currentUser;
@@ -28,7 +29,7 @@ const TicketBell = {
   },
 
   total() {
-    return this.alerts.length + (this.isOwner() ? this.count : 0);
+    return this.alerts.length + this.wishlist.length + (this.isOwner() ? this.count : 0);
   },
 
   start() {
@@ -48,7 +49,11 @@ const TicketBell = {
       this.timer = setInterval(() => { if (!document.hidden) this.refresh(); }, this.REFRESH_MS);
     }
   },
-
+  /** Called by WishlistAlerts with the new wishlist matches for this user: [{ id, customerId, text, at }]. */
+  setWishlist(list) {
+    this.wishlist = list || [];
+    this.draw();
+  },
   /** Called by LoginAlerts with the notices for this user: [{ label, text, route }]. */
   setAlerts(list) {
     this.alerts = list || [];
@@ -110,6 +115,21 @@ const TicketBell = {
       <ul class="notif-list">${items}</ul>`;
   },
 
+    wishlistHtml() {
+    if (!this.wishlist.length) return '';
+    const items = this.wishlist.map((w) => `
+      <li>
+        <button type="button" class="notif-item" data-bell-wish="${escapeHtml(w.customerId)}">
+          <span class="notif-item-top"><span class="help-ticket-code">Wishlist match</span></span>
+          <span class="notif-item-subject" style="white-space:normal;">${escapeHtml(w.text)}</span>
+          <span class="notif-item-date">${escapeHtml(DataStore.formatDateTime(w.at))}</span>
+        </button>
+      </li>`).join('');
+    return `
+      <div class="notif-sub" style="padding:8px 14px 0;">Wishlist · ${this.wishlist.length} to tell the customer</div>
+      <ul class="notif-list">${items}</ul>`;
+  },
+
   ticketsHtml() {
     if (!this.isOwner()) return '';
     const items = this.tickets.map((t) => `
@@ -133,7 +153,7 @@ const TicketBell = {
 
   panelHtml() {
     const total = this.total();
-    const body = this.alertsHtml() + this.ticketsHtml();
+    const body = this.alertsHtml() + this.wishlistHtml() + this.ticketsHtml();
     return `
       <div class="notif-head">
         <span class="notif-title">Notifications</span>
@@ -176,6 +196,12 @@ const TicketBell = {
         this.close();
         this.draw();
         Router.navigate(alertItem.dataset.bellAlert);
+        return;
+      }
+      const wish = e.target.closest('[data-bell-wish]');
+      if (wish) {
+        this.close();
+        ClientsPage.openProfile(wish.dataset.bellWish, 'wishlist');
         return;
       }
       const item = e.target.closest('[data-bell-ticket]');
