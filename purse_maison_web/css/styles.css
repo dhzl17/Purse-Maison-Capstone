@@ -2356,7 +2356,7 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
 .crm-table th, .crm-table td { vertical-align: middle; }
 .crm-row { cursor: pointer; transition: background .12s; }
 .crm-row:hover, .crm-row:focus { background: rgba(50, 71, 197, .06); outline: none; }
-.crm-row:hover .crm-name { color: var(--chart-blue-med); text-decoration: underline; }
+.crm-row:hover .crm-name { color: var(--card-navy-dark); text-decoration: underline; }
 .crm-name-link { font-weight: 700; color: var(--card-navy-dark); }
 .crm-detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 18px; }
 .crm-wish { border: 1px solid var(--border-light); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: var(--panel-bg); }
