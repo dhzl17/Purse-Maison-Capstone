@@ -71,7 +71,7 @@ const LEAD_STATUSES = {
 };
 const FULFILLMENT_METHODS = { walk_in: 'Walk-in', drop_off: 'Drop-off', pickup: 'Pickup', courier: 'Courier' };
 const ID_TYPES = {
-  passport: 'Passport', drivers_license: "Driver's License", umid: 'UMID', prc_id: 'PRC ID', philsys_id: 'PhilSys National ID',
+  passport: 'Passport', drivers_license: "Driver's License", umid: 'UMID', prc_id: 'PRC ID', tin_id: 'TIN ID', philsys_id: 'PhilSys National ID',
 };
 const INTAKE_PHOTO_TYPES = {
   front: 'Front', back: 'Back', side_left: 'Left side', side_right: 'Right side', underside: 'Bottom',
@@ -100,6 +100,11 @@ const FEE_LABELS = {
   'legitgrail/footwear_standard': 'LegitGrail — Footwear & standard (existing Entrupy cert)',
   'legitgrail/chanel_hermes_premium': 'LegitGrail — Chanel & Hermès premium',
 };
+const ITEM_CONDITIONS = {
+  brand_new: 'Brand new (with tags)', unused: 'Unused', like_new: 'Like new', excellent: 'Excellent',
+  very_good: 'Very good', good: 'Good', fair: 'Fair',
+};
+const PAYOUT_METHODS = { bank: 'Bank transfer', gcash: 'GCash', maya: 'Maya' };
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024;
 
@@ -110,6 +115,8 @@ const ConsignmentFlow = {
   overviewRange: null,
   overviewStages: null,
   overviewPage: 1,
+  queuePages: {},       // current page of each queue table (Inquiries, Receiving)
+  queuePageSize: 10,
   overviewPageSize: 10,
   photoUrls: {},
 
@@ -322,22 +329,26 @@ const ConsignmentFlow = {
       </div>`;
   },
 
-  /** Signed view: the saved signature (click to enlarge), when it was signed, and Replace while at the door. */
-  renderSignedAgreement(i, canReplace) {
+  /** Signed view: the saved signature (click to enlarge), when it was signed, and Verify Signed Agreement at the door. */
+  renderSignedAgreement(i, canVerify) {
     const path = i.agreementSignaturePath;
+    const online = i.agreementSignedVia === 'online';
     return `
       <div class="sig-signed">
-        <div class="sig-signed-thumb"${path ? ` data-photo-preview="1" data-photo-bucket="signatures" data-photo-path="${escapeHtml(path)}" title="Click to enlarge"` : ''}>
+        ${online && !path ? '' : `<div class="sig-signed-thumb"${path ? ` data-photo-preview="1" data-photo-bucket="signatures" data-photo-path="${escapeHtml(path)}" title="Click to enlarge"` : ''}>
           ${path ? `<img data-photo-bucket="signatures" data-photo-path="${escapeHtml(path)}" alt="Consignor signature">`
             : '<img id="sig-legacy-img" alt="Consignor signature" hidden><span class="cell-muted" id="sig-legacy-note">Signature on file</span>'}
-        </div>
+        </div>`}
         <div>
-          <div style="font-size:12.5px; color:var(--green); font-weight:600;">✓ Signed on ${escapeHtml(this.fmtDate(i.agreementSignedAt))}</div>
-          <div class="cell-muted" style="font-size:11.5px; margin-top:2px;">${path ? 'Uploaded e-signature' : 'Drawn on the signature pad'}</div>
-          ${canReplace ? '<button type="button" class="btn-secondary sig-small-btn" id="int-sign-replace-toggle" style="margin-top:8px;">Replace Signature</button>' : ''}
+          <div style="font-size:12.5px; color:var(--green); font-weight:600;">✓ ${online && !path ? 'Submitted' : 'Signed'} on ${escapeHtml(this.fmtDate(i.agreementSignedAt))}</div>
+          ${i.agreementNo ? `<div style="font-size:12px; font-weight:600; margin-top:2px;">${escapeHtml(i.agreementNo)}</div>` : ''}
+          <div class="cell-muted" style="font-size:11.5px; margin-top:2px;">${i.agreementSignedVia === 'online' ? `${path ? 'Signed' : 'Submitted'} online by the customer${i.agreementSigner ? ` as "${escapeHtml(i.agreementSigner)}"` : ''}${i.agreementIp ? ` · IP ${escapeHtml(i.agreementIp)}` : ''}` : path ? 'Uploaded e-signature' : 'Drawn on the signature pad'}</div>
+          ${online ? (i.agreementVerifiedAt
+            ? `<div style="font-size:12px; color:var(--green); font-weight:600; margin-top:6px;">✓ Signed agreement verified on ${escapeHtml(this.fmtDate(i.agreementVerifiedAt))}${i.agreementVerifiedBy ? ` by ${escapeHtml(i.agreementVerifiedBy)}` : ''}</div>`
+            : canVerify ? '<button type="button" class="btn-confirm sig-small-btn" id="int-verify-agreement" style="margin-top:8px;">Verify Signed Agreement</button>'
+            : '<div class="cell-muted" style="font-size:11.5px; margin-top:6px;">Waiting for the consignor to sign the printed agreement.</div>') : ''}
         </div>
-      </div>
-      ${canReplace ? `<div id="int-sign-replace" hidden>${this.renderSignatureUpload()}</div>` : ''}`;
+      </div>`;
   },
 
   bindSignatureUpload(item) {
@@ -360,12 +371,13 @@ const ConsignmentFlow = {
         });
     }
 
-    const toggle = document.getElementById('int-sign-replace-toggle');
-    if (toggle) {
-      toggle.addEventListener('click', () => {
-        const wrap = document.getElementById('int-sign-replace');
-        wrap.hidden = !wrap.hidden;
-        toggle.textContent = wrap.hidden ? 'Replace Signature' : 'Cancel Replace';
+    const verifyBtn = document.getElementById('int-verify-agreement');
+    if (verifyBtn) {
+      verifyBtn.addEventListener('click', () => {
+        this.confirm('Verify signed agreement?',
+          `Confirm that ${item.consignor.full_name} signed the printed Consignment Agreement ${item.agreementNo || ''} in person. This cannot be undone.`,
+          'Verify', () => this.save(verifyBtn, 'Signed agreement verified.',
+            () => this.updateItem(item.id, { agreement_verified_at: new Date().toISOString() })));
       });
     }
 
@@ -692,7 +704,11 @@ const ConsignmentFlow = {
     </ul>`;
   },
 
-  queueTable(items, selectedId, columns, emptyText) {
+  queueTable(items, selectedId, columns, emptyText, key) {
+    const totalPages = Math.max(1, Math.ceil(items.length / this.queuePageSize));
+    const page = Math.min(Math.max(1, this.queuePages[key] || 1), totalPages);
+    this.queuePages[key] = page;
+    items = items.slice((page - 1) * this.queuePageSize, page * this.queuePageSize);
     return `
       <div class="table-scroll">
         <table class="data-table">
@@ -706,12 +722,20 @@ const ConsignmentFlow = {
               </tr>`).join('')}
           </tbody>
         </table>
-      </div>`;
+      </div>
+      ${totalPages > 1 ? `<div class="pagination" id="queue-pager-${key}">${renderPaginationButtons(page, totalPages)}</div>` : ''}`;
   },
 
   bindQueueSelect(key) {
     document.querySelectorAll('[data-select-item]').forEach((btn) => {
       btn.addEventListener('click', () => { this.selected[key] = btn.dataset.selectItem; Router.rerender(); });
+    });
+    const pager = document.getElementById(`queue-pager-${key}`);
+    if (pager) pager.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-page]');
+      if (!btn || btn.disabled) return;
+      this.queuePages[key] = parseInt(btn.dataset.page, 10);
+      Router.rerender();
     });
   },
 
@@ -753,7 +777,6 @@ const ConsignmentFlow = {
         items: stages.filter((s) => stagesPresent.includes(s)).map((s) => ({ value: s, label: STAGE_LABELS[s] })),
       }))
       .filter((g) => g.items.length);
-    const canStart = Session.canAccess('consignment-preintake');
 
     return `
       <h1 class="page-title">Consignment Management</h1>
@@ -778,7 +801,6 @@ const ConsignmentFlow = {
             search: false,
           })}
         </div>
-        ${canStart ? '<button class="btn-add" id="cons-new-inquiry">+ New Inquiry</button>' : ''}
       </div>
       <div class="table-scroll">
         <table class="data-table overview-table">
@@ -883,7 +905,6 @@ const ConsignmentFlow = {
     return `
       <h1 class="page-title" style="margin-bottom:4px;">Inquiries & Pre-Intake</h1>
 
-      ${editable ? this.renderInquiryForm() : ''}
 
       <div class="section-grid" style="align-items:flex-start;">
         <div class="card col-wide">
@@ -895,7 +916,7 @@ const ConsignmentFlow = {
             ['Asking', (i) => this.peso(i.askingPrice)],
             ['Lead', (i) => escapeHtml(LEAD_STATUSES[i.leadStatus] || i.leadStatus)],
             ['Stage', (i) => this.stageBadge(i.stage)],
-          ], 'No open inquiries.')}
+          ], 'No open inquiries.', 'preintake')}
         </div>
         <div class="card col-narrow">
           ${sel ? this.renderPreIntakePanel(sel, editable) : '<p class="cell-muted">Select an inquiry to work on it.</p>'}
@@ -967,6 +988,12 @@ const ConsignmentFlow = {
         <div class="cell-muted" style="font-size:12px;">${escapeHtml(i.consignor.full_name)}${i.consignor.phone ? ` · ${escapeHtml(i.consignor.phone)}` : ''} · ${escapeHtml(INQUIRY_CHANNELS[i.channel] || '—')}</div>
         <div style="margin-top:6px;">${this.stageBadge(i.stage)}</div>
         ${i.notes ? `<div style="font-size:12px; margin-top:6px; color:#475569;">${escapeHtml(i.notes)}</div>` : ''}
+        ${i.submittedVia === 'online' ? `<div style="background:#FFF7E6; border:1px solid #F0D9A6; border-radius:8px; padding:8px 10px; font-size:12px; margin-top:8px;">
+          <strong>Submitted online by the customer.</strong>
+          ${i.itemCondition ? `<br>Condition: ${escapeHtml(ITEM_CONDITIONS[i.itemCondition] || i.itemCondition)}` : ''}
+          ${i.accessories.length ? `<br>Inclusions: ${escapeHtml(i.accessories.join(', '))}` : ''}
+          ${i.consignor.social_handle ? `<br>${escapeHtml(i.consignor.social_platform || 'Social')}: ${escapeHtml(i.consignor.social_handle)}` : ''}
+        </div>` : ''}
       </div>
 
       <div class="field-group">
@@ -1022,10 +1049,11 @@ const ConsignmentFlow = {
             <label class="field-label">Date & Time</label>
             <input type="datetime-local" class="field-input" id="pre-appointment" value="${local}" ${dis}>
           </div>
-          ${editable ? '<button class="btn-secondary" id="pre-save-appointment" style="width:100%;">Save Appointment</button>' : ''}
+          ${i.appointmentBookedVia === 'online' ? '<div class="cell-muted" style="font-size:11.5px;">Booked online by the customer</div>' : ''}
         </div>
       </details>
 
+      ${i.stage === 'appointment_scheduling' ? this.agreementLinkHtml(i, editable) : ''}
       ${editable && next ? `<button class="btn-confirm" id="pre-advance" data-target="${next[0]}" style="width:100%; margin-top:6px;">${next[1]}</button>` : ''}
       ${editable && i.stage === 'consignment_approval' ? '<button class="btn-secondary" id="pre-not-approved" style="width:100%; margin-top:6px; color:var(--danger-red);">Not Approved</button>' : ''}
       ${['customer_inquiry', 'lead_qualification'].includes(i.stage) ? '<p class="cell-muted" style="font-size:12px; margin-top:8px;">Set the lead status to Qualified to continue.</p>' : ''}
@@ -1042,6 +1070,7 @@ const ConsignmentFlow = {
     const i = this.item(this.selected.preintake);
     if (!i) return;
     this.bindPhotoUploads(i);
+    this.bindAgreementLink(i);
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => fn(el)); };
 
     on('pre-history', () => this.showHistory(i));
@@ -1076,15 +1105,21 @@ const ConsignmentFlow = {
     const apptInput = document.getElementById('pre-appointment');
     const savedAppt = apptInput ? apptInput.value : '';
     Validate.limitToFuture(apptInput);
-    on('pre-save-appointment', (btn) => {
-      const method = document.getElementById('pre-fulfillment').value || null;
-      const when = document.getElementById('pre-appointment').value;
+    const methodInput = document.getElementById('pre-fulfillment');
+    const autoSaveAppointment = () => {
+      const method = methodInput.value || null;
+      const when = apptInput.value;
+      if (!method || !when) return;
+      if (method === (i.fulfillment || '') && when === savedAppt) return;
       if (Validate.show(null, [
-        [document.getElementById('pre-fulfillment'), method ? null : 'Choose a fulfillment method.'],
-        [apptInput, !when ? 'Choose the appointment date and time.' : (when !== savedAppt ? Validate.futureDateTime(when, 'Appointment date and time') : null)],
+        [apptInput, when !== savedAppt ? Validate.futureDateTime(when, 'Appointment date and time') : null],
       ])) return;
-      this.save(btn, 'Appointment saved.', () => this.updateItem(i.id, { fulfillment_method: method, appointment_at: new Date(when).toISOString() }));
-    });
+      this.save(null, 'Appointment saved.', () => this.updateItem(i.id, { fulfillment_method: method, appointment_at: new Date(when).toISOString(), appointment_booked_via: 'staff' }));
+    };
+    if (methodInput && apptInput && !methodInput.disabled) {
+      methodInput.addEventListener('change', autoSaveAppointment);
+      apptInput.addEventListener('change', autoSaveAppointment);
+    }
     on('pre-advance', (btn) => {
       const target = btn.dataset.target;
       this.save(btn, `Moved to ${STAGE_LABELS[target]}.`, () => this.updateItem(i.id, { current_stage: target })).then((ok) => {
@@ -1268,7 +1303,7 @@ const ConsignmentFlow = {
           ['Arrival', (i) => `${escapeHtml(FULFILLMENT_METHODS[i.fulfillment] || '—')}<div class="cell-muted" style="font-size:11.5px;">${escapeHtml(this.fmtDate(i.appointmentAt))}</div>`],
           ['Agreed Payout', (i) => this.peso(i.agreedPayout)],
           ['Stage', (i) => this.stageBadge(i.stage) + (this.isDetailsRevision(i) ? `<div>${badge('Details revision', 'danger')}</div>` : '')],
-        ], 'No items waiting to be received.')}
+        ], 'No items waiting to be received.', 'intake')}
       </div>
       ${sel ? this.renderIntakePanel(sel, editable) : ''}`;
   },
@@ -1281,7 +1316,8 @@ const ConsignmentFlow = {
   receivingChecks(i) {
     return [
       [!!i.consignor.id_verified, 'Consignor government ID verified'],
-      [!!i.agreementId, 'Consignment agreement signed'],
+      [!!i.agreementId && (i.agreementSignedVia !== 'online' || !!i.agreementVerifiedAt),
+        i.agreementSignedVia === 'online' ? 'Signed agreement verified' : 'Consignment agreement signed'],
       [i.accessories.length > 0, 'Accessories recorded'],
       [!!i.serial, 'Serial number recorded'],
       [this.photoCount(i) >= MIN_INTAKE_PHOTOS, `Photos uploaded (${this.photoCount(i)} of at least ${MIN_INTAKE_PHOTOS})`],
@@ -1309,7 +1345,16 @@ const ConsignmentFlow = {
 
           <h3 style="font-size:14px; margin:0 0 8px;">1. Consignor Identity</h3>
           <div style="font-size:12.5px; margin-bottom:8px;">${escapeHtml(c.full_name)}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}${c.email ? ` · ${escapeHtml(c.email)}` : ''}</div>
-          ${c.id_verified ? `<div style="font-size:12.5px; color:var(--green); margin-bottom:14px;">✓ Verified with ${escapeHtml(ID_TYPES[c.id_type] || 'government ID')} on ${escapeHtml(this.fmtDate(c.verified_at))}</div>` : `
+          ${this.consignorDetailsHtml(c)}
+          ${!c.id_verified && c.id_photo_path ? `
+          <div style="background:#FFF7E6; border:1px solid #F0D9A6; border-radius:8px; padding:10px; font-size:12.5px; margin-bottom:14px;">
+            <strong>${escapeHtml(ID_TYPES[c.id_type] || 'ID')} uploaded online by the customer.</strong>
+            Check it against the original ID when the item arrives, then verify.
+            <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-secondary" id="int-view-id" style="font-size:12px; padding:5px 12px;">View ID</button>
+              ${editable ? '<button type="button" class="btn-confirm" id="int-verify-online-id" style="font-size:12px; padding:5px 12px;">Original Checked · Verify ID</button>' : ''}
+            </div>
+          </div>` : c.id_verified ? `<div style="font-size:12.5px; color:var(--green); margin-bottom:14px;">✓ Verified with ${escapeHtml(ID_TYPES[c.id_type] || 'government ID')} on ${escapeHtml(this.fmtDate(c.verified_at))}</div>` : `
           <div class="section-grid">
             <div class="field-group col-wide">
               <label class="field-label">Government ID Type</label>
@@ -1363,12 +1408,11 @@ const ConsignmentFlow = {
           <h3 style="font-size:14px; margin:18px 0 8px;">3. Required Photos</h3>
           ${this.renderPhotoGrid(i, editable && atDoor)}
 
-          <h3 style="font-size:14px; margin:18px 0 8px;">4. Consignment Agreement & E-Signature</h3>
+          <h3 style="font-size:14px; margin:18px 0 8px;">4. Consignment Agreement</h3>
           ${i.agreementId ? this.renderSignedAgreement(i, editable && atDoor) : `
-          <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:10px; font-size:12px; color:#475569; margin-bottom:8px;">
-            <strong>Key terms</strong> (official policy text to follow from the client): 60-day consignment from the publish date, extendable by mutual agreement ·
-            ₱2,500 pull-out fee if withdrawn within 60 days of posting · payout 1–14 banking days after the sale, less applicable fees ·
-            layaway at 1% per month up to 3 months for items ₱200,000 and above.
+          ${this.agreementLinkHtml(i, editable)}
+          <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:10px; font-size:12px; color:#475569; margin:10px 0 8px;">
+            <strong>Or sign at the store:</strong> the consignor reads the 17 terms of the Consignment Agreement (the same terms shown on the online form) and signs on paper; upload a clear photo of the signature below.
           </div>
           ${editable ? this.renderSignatureUpload() : '<p class="cell-muted" style="font-size:12px;">Waiting for the consignor\'s signature.</p>'}`}
         </div>
@@ -1426,11 +1470,120 @@ const ConsignmentFlow = {
         Customer pays through QR PH (GCash, Maya or bank app).<br>Enter the reference number from their receipt.
       </div>
       <div class="field-group">
-        <label class="field-label">QR PH Reference Number</label>
-        <input class="field-input" id="int-pay-ref" placeholder="e.g. QPH-992019203" ${editable ? '' : 'disabled'}>
+        <label class="field-label">Proof of Payment</label>
+        ${a.proof_path ? `<div style="font-size:12.5px; margin-bottom:6px;">✓ ${a.proof_uploaded_via === 'online' ? 'Uploaded by the customer' : 'Uploaded'} ${escapeHtml(this.fmtDate(a.proof_uploaded_at))}
+          <button type="button" class="btn-secondary" id="int-view-proof" style="font-size:12px; padding:3px 10px; margin-left:6px;">View</button></div>`
+          : '<div class="cell-muted" style="font-size:12px; margin-bottom:6px;">Waiting for the receipt. The customer can upload it from their Track My Items link, or upload it here.</div>'}
+        ${editable ? `<input class="field-input" type="file" id="int-proof-file" accept="image/jpeg,image/png,image/webp,application/pdf">
+        <button type="button" class="btn-secondary" id="int-upload-proof" style="width:100%; margin-top:6px; font-size:12.5px;">${a.proof_path ? 'Replace Proof' : 'Upload Proof'}</button>` : ''}
       </div>
-      ${editable ? '<button class="btn-confirm" id="int-confirm-payment" style="width:100%;">Confirm Payment</button>' : ''}
+      <div class="field-group">
+        <label class="field-label">QR PH Reference Number</label>
+        <input class="field-input" id="int-pay-ref" placeholder="e.g. QPH-992019203" value="${escapeHtml(a.payment_reference || '')}" ${editable ? '' : 'disabled'}>
+      </div>
+      ${editable ? `<button class="btn-confirm" id="int-confirm-payment" style="width:100%;${a.proof_path ? '' : ' opacity:.5; cursor:not-allowed;'}" ${a.proof_path ? '' : 'disabled title="Upload the proof of payment first"'}>Confirm Payment</button>` : ''}
       <small class="cell-muted">Starts the 24-hour authentication timer.</small>`;
+  },
+
+  /** Address and social media from the agreement form, plus the payout account (loaded separately). */
+  consignorDetailsHtml(c) {
+    const rows = [];
+    if (c.address) rows.push(`Address: ${escapeHtml(c.address)}`);
+    if (c.social_handle) rows.push(`${escapeHtml(c.social_platform ? c.social_platform[0].toUpperCase() + c.social_platform.slice(1) : 'Social media')}: ${escapeHtml(c.social_handle)}`);
+    return `<div style="font-size:12px; color:#475569; margin-bottom:10px;">${rows.join(' · ')}${rows.length ? '<br>' : ''}<span id="int-payout">Payout account: loading…</span></div>`;
+  },
+
+  async loadPayoutAccount(c) {
+    const el = document.getElementById('int-payout');
+    if (!el || !c || !c.id) return;
+    const { data, error } = await sbClient.from('consignor_payout_accounts').select('method, bank_name, account_name, account_number, updated_via').eq('consignor_id', c.id).maybeSingle();
+    if (!document.getElementById('int-payout')) return;
+    if (error) { el.textContent = 'Payout account: not available for your role.'; return; }
+    el.textContent = data
+      ? `Payout account: ${PAYOUT_METHODS[data.method] || data.method}${data.bank_name ? ` (${data.bank_name})` : ''} · ${data.account_name} · ${data.account_number}${data.updated_via === 'online' ? ' (entered by the customer)' : ''}`
+      : 'Payout account: none on file yet.';
+  },
+
+  async openPrivateFile(bucket, path) {
+    if (!path) return;
+    const win = window.open('', '_blank');
+    const { data, error } = await sbClient.storage.from(bucket).createSignedUrl(path, 120);
+    if (error || !data) { if (win) win.close(); showToast('The file could not be opened.'); return; }
+    if (win) win.location = data.signedUrl; else window.location.href = data.signedUrl;
+  },
+
+  // ------------------------------------------------------------ Agreement link (customer signs online, Module 32)
+  agreementLinkHtml(i, editable) {
+    if (i.agreementId || !['appointment_scheduling', 'dropoff_pickup_courier'].includes(i.stage)) return '';
+    return `
+      <div class="agree-link" id="agree-link" style="border:1px solid #C7D2FE; background:#F5F7FF; border-radius:8px; padding:10px; margin:8px 0 12px;">
+        <div style="font-weight:600; font-size:13px;">Consignment Agreement (online)</div>
+        <div class="cell-muted" style="font-size:12px;">The customer fills out the agreement from their Track My Items page once the item is approved. Use Create Link only if they cannot open their Track page.</div>
+        <div id="agree-link-status" style="font-size:12px; margin:6px 0;">Checking link status…</div>
+        <div id="agree-link-new"></div>
+        ${editable ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" id="agree-link-create" style="font-size:12px; padding:5px 12px;">Create Link</button>
+          <button type="button" class="btn-secondary" id="agree-link-cancel" style="font-size:12px; padding:5px 12px; color:var(--danger-red);" hidden>Cancel Link</button>
+        </div>` : ''}
+        ${i.agreedPayout == null ? '<div class="cell-muted" style="font-size:11.5px; margin-top:6px;">Save the agreed payout first; it is shown as the price on the agreement.</div>' : ''}
+      </div>`;
+  },
+
+  async bindAgreementLink(i) {
+    const box = document.getElementById('agree-link');
+    if (!box) return;
+    const status = document.getElementById('agree-link-status');
+    const createBtn = document.getElementById('agree-link-create');
+    const cancelBtn = document.getElementById('agree-link-cancel');
+    const refresh = async () => {
+      const { data, error } = await sbClient.rpc('staff_agreement_link_status', { p_item: i.id });
+      if (!document.getElementById('agree-link-status')) return;
+      const s = !error && data && data[0];
+      let text = 'Waiting for the customer to fill out the agreement on their Track page.';
+      let active = false;
+      if (s) {
+        if (s.used_at) text = `✓ Submitted by the customer ${this.fmtDate(s.used_at)}.`;
+        else if (s.revoked_at) text = `Last link was cancelled ${this.fmtDate(s.revoked_at)}.`;
+        else if (s.locked) text = '⚠ The link was locked after 5 wrong phone checks. Create a new link.';
+        else if (new Date(s.expires_at) < new Date()) text = `The last link expired ${this.fmtDate(s.expires_at)}. Create a new link.`;
+        else {
+          active = true;
+          text = `${s.created_by_name ? `Link sent ${this.fmtDate(s.created_at)} by ${s.created_by_name}` : `Customer started the agreement on their Track page ${this.fmtDate(s.created_at)}`} · expires ${this.fmtDate(s.expires_at)} · ${s.opened_at ? `opened ${this.fmtDate(s.opened_at)}` : 'not opened yet'}`;
+        }
+      }
+      status.textContent = text;
+      if (createBtn) createBtn.textContent = active ? 'Create New Link' : 'Create Link';
+      if (cancelBtn) cancelBtn.hidden = !active;
+    };
+    refresh();
+    if (createBtn) createBtn.addEventListener('click', () => {
+      const go = async () => {
+        createBtn.disabled = true;
+        const { data, error } = await sbClient.rpc('staff_create_agreement_link', { p_item: i.id });
+        createBtn.disabled = false;
+        if (error) { showToast(this.friendly(error)); return; }
+        const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}portal.html#sign=${data}`;
+        document.getElementById('agree-link-new').innerHTML = `
+          <div style="background:#fff; border:1px dashed #94A3B8; border-radius:6px; padding:8px; margin:6px 0; font-size:12px;">
+            <div style="font-weight:600; margin-bottom:4px;">Copy this link and send it to ${escapeHtml(i.consignor.full_name)} now. It is shown only once.</div>
+            <div style="display:flex; gap:6px;"><input class="field-input" readonly value="${escapeHtml(url)}" style="font-size:11.5px;"><button type="button" class="btn-confirm" id="agree-link-copy" style="font-size:12px; padding:5px 12px;">Copy</button></div>
+            <div class="cell-muted" style="margin-top:4px;">Works only for ${escapeHtml(i.code)}, expires in 7 days, and asks for the last 4 digits of ${escapeHtml(i.consignor.phone || 'their mobile number')}.</div>
+          </div>`;
+        document.getElementById('agree-link-copy').addEventListener('click', async (e) => {
+          try { await navigator.clipboard.writeText(url); e.target.textContent = 'Copied'; } catch (_) { e.target.previousElementSibling.select(); }
+        });
+        refresh();
+      };
+      if (createBtn.textContent.includes('New')) this.confirm('Create a new link?', 'The link you sent before will stop working.', 'Create New Link', go);
+      else go();
+    });
+    if (cancelBtn) cancelBtn.addEventListener('click', () => this.confirm('Cancel the link?', 'The customer will no longer be able to open it.', 'Cancel Link', async () => {
+      const { error } = await sbClient.rpc('staff_cancel_agreement_link', { p_item: i.id });
+      if (error) { showToast(this.friendly(error)); return; }
+      document.getElementById('agree-link-new').innerHTML = '';
+      showToast('Link cancelled.');
+      refresh();
+    }));
   },
 
   bindIntake() {
@@ -1444,6 +1597,33 @@ const ConsignmentFlow = {
         this.bindSignatureUpload(i);
 
     on('int-history', () => this.showHistory(i));
+    this.bindAgreementLink(i);
+    this.loadPayoutAccount(i.consignor);
+
+    on('int-view-id', () => this.openPrivateFile('consignor-ids', i.consignor.id_photo_path));
+    on('int-verify-online-id', (btn) => this.confirm('Verify ID', 'Confirm that you checked the original ID and it matches the uploaded photo and the consignor.', 'Verify ID', () =>
+      this.save(btn, 'Consignor ID verified.', async () => {
+        const { data, error } = await sbClient.from('consignors').update({
+          id_verified: true, verified_by: Session.currentUser.uid, verified_at: new Date().toISOString(),
+        }).eq('id', i.consignor.id).select('id');
+        if (error) throw error;
+        if (!data || !data.length) throw new Error('Your role is not allowed to verify consignors.');
+      })));
+    on('int-view-proof', () => this.openPrivateFile('payment-proofs', i.auth && i.auth.proof_path));
+    on('int-upload-proof', (btn) => {
+      const input = document.getElementById('int-proof-file');
+      const file = input.files[0];
+      if (Validate.show(null, [[input, this.checkFile(file, true)]])) return;
+      this.save(btn, 'Proof of payment uploaded.', async () => {
+        const path = `${i.id}/staff-${Date.now()}.${this.extOf(file)}`;
+        const up = await sbClient.storage.from('payment-proofs').upload(path, file, { contentType: file.type });
+        if (up.error) throw up.error;
+        const { data, error } = await sbClient.from('authentication_records')
+          .update({ proof_path: path, proof_uploaded_via: 'staff' }).eq('item_id', i.id).select('id');
+        if (error) throw error;
+        if (!data || !data.length) throw new Error('Your role is not allowed to update this payment.');
+      });
+    });
 
     on('int-verify-id', (btn) => {
       const file = document.getElementById('int-id-file').files[0];

@@ -10,4 +10,5 @@ const PM_CONFIG = {
 
   // Staff log in with a username; it is turned into username@<domain> for Supabase Auth.
   STAFF_EMAIL_DOMAIN: 'pursemaison.com',
+  TURNSTILE_SITE_KEY: '',
 };

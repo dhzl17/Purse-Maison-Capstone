@@ -142,11 +142,10 @@ const HELP_ARTICLES = [
     intro: 'A consignment starts as a customer inquiry. The item gets its own Item ID and then moves through the workflow.',
     steps: [
       'In the sidebar, open **Consignment Management** → **Inquiries & Pre-Intake**.',
-      'In the **New Customer Inquiry** form, fill in **Consignor Name** (pick an existing consignor from the suggestions or type a new name), **Source Channel**, **Phone**, **Email**, **Brand**, **Model**, **Category**, **Asking Price (₱)** and **Internal Notes**. Brand and Consignor Name are required.',
-      'Click **Create**. The inquiry appears in the list.',
+      'Customers send their inquiry themselves on the **Consign With Us** page (/consign). For a walk-in, open that page on the store device and let the customer fill it in. New inquiries appear in the list automatically.',
       'Click **Select** on the inquiry to open it in the side panel. Update the **Lead Status** and click **Save**.',
-      'Move the inquiry forward with **Submit** (or **Approve** at Consignment Approval). Use **Not Approved** if the consignment is declined. Set the appointment and click **Save Appointment**.',
-      'Continue in **Intake & Agreements**: upload the ID check, then click **Save Item Details**, **Save Signed Agreement** and **Receive Item**.',
+      'Move the inquiry forward with **Submit** (or **Approve** at Consignment Approval). Use **Not Approved** if the consignment is declined. Choose the Method and Date & Time and the appointment saves by itself. Customers can also book it themselves on their Track My Items page.',
+      'Continue in **Intake & Agreements**: upload the ID check, then click **Save Item Details**, **Verify Signed Agreement** (after the consignor signs the printed agreement) and **Receive Item**.',
       'Click **Request Authentication Payment**, then **Confirm Payment** once paid. The item then moves to Authentication.',
     ],
     notes: [
