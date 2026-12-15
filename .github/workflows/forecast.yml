@@ -3,7 +3,7 @@ name: Scheduled jobs
 on:
   schedule:
     - cron: "0 18 * * *"   # nightly full forecast at 2:00 AM Philippine time
-    - cron: "15 * * * *"   # hourly: queued forecast requests and consignor emails
+    - cron: "*/15 * * * *"  # every 15 minutes: queued forecast requests and consignor emails
   workflow_dispatch:        # adds a "Run workflow" button on GitHub
 
 concurrency:
@@ -33,7 +33,7 @@ jobs:
 
       - name: Run forecast
         run: |
-          if [ "${{ github.event.schedule }}" = "15 * * * *" ]; then
+          if [ "${{ github.event.schedule }}" = "*/15 * * * *" ]; then
             python services/forecasting/forecast.py --queued-only
           else
             python services/forecasting/forecast.py
